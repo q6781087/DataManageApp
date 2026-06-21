@@ -1,0 +1,246 @@
+@page "/admin/users"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject ApplicationDbContext Db
+@inject UserManager<ApplicationUser> UserManager
+
+<PageTitle>用户管理</PageTitle>
+
+<h2 class="mb-4">用户管理</h2>
+
+@if (!string.IsNullOrEmpty(statusMessage))
+{
+    var cssClass = statusMessage.Contains("失败") || statusMessage.Contains("错误") ? "danger" : "success";
+    <div class="alert alert-@cssClass alert-dismissible fade show" role="alert">
+        @statusMessage
+        <button type="button" class="btn-close" @onclick="() => statusMessage = null"></button>
+    </div>
+}
+
+<!-- 添加用户表单 -->
+<div class="card mb-4">
+    <div class="card-header">
+        <button class="btn btn-link text-decoration-none" @onclick="() => showAddForm = !showAddForm">
+            @(showAddForm ? "收起" : "+ 添加新用户")
+        </button>
+    </div>
+    @if (showAddForm)
+    {
+        <div class="card-body">
+            <EditForm Model="newUser" OnValidSubmit="AddUser" FormName="addUser">
+                <DataAnnotationsValidator />
+                <div class="row g-3">
+                    <div class="col-md-3">
+                        <label class="form-label">用户名 <span class="text-danger">*</span></label>
+                        <InputText @bind-Value="newUser.UserName" class="form-control" placeholder="登录用户名" />
+                        <ValidationMessage For="() => newUser.UserName" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">真实姓名</label>
+                        <InputText @bind-Value="newUser.DisplayName" class="form-control" placeholder="显示名称" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">密码 <span class="text-danger">*</span></label>
+                        <InputText type="password" @bind-Value="newUser.Password" class="form-control" placeholder="至少6位" />
+                        <ValidationMessage For="() => newUser.Password" />
+                    </div>
+                    <div class="col-md-3">
+                        <label class="form-label">角色</label>
+                        <InputSelect @bind-Value="newUser.Role" class="form-select">
+                            <option value="User">普通用户</option>
+                            <option value="Admin">管理员</option>
+                        </InputSelect>
+                    </div>
+                    <div class="col-12">
+                        <button type="submit" class="btn btn-primary">添加用户</button>
+                        <button type="button" class="btn btn-secondary ms-2" @onclick="() => showAddForm = false">取消</button>
+                    </div>
+                </div>
+            </EditForm>
+        </div>
+    }
+</div>
+
+<!-- 用户列表 -->
+<div class="table-responsive">
+    <table class="table table-striped table-hover">
+        <thead class="table-dark">
+            <tr>
+                <th>用户名</th>
+                <th>真实姓名</th>
+                <th>角色</th>
+                <th>状态</th>
+                <th>创建时间</th>
+                <th>操作</th>
+            </tr>
+        </thead>
+        <tbody>
+            @foreach (var user in users)
+            {
+                <tr>
+                    <td>@user.UserName</td>
+                    <td>@user.DisplayName</td>
+                    <td>
+                        @{
+                            var roles = userRoles.GetValueOrDefault(user.Id, new List<string>());
+                        }
+                        @foreach (var role in roles)
+                        {
+                            var roleName = role == "Admin" ? "管理员" : "普通用户";
+                            <span class="badge @(role == "Admin" ? "bg-danger" : "bg-info")">@roleName</span>
+                        }
+                    </td>
+                    <td>
+                        @if (user.IsActive)
+                        {
+                            <span class="badge bg-success">启用</span>
+                        }
+                        else
+                        {
+                            <span class="badge bg-secondary">禁用</span>
+                        }
+                    </td>
+                    <td>@user.CreatedAt.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>
+                        @if (user.IsActive)
+                        {
+                            <button class="btn btn-sm btn-warning" @onclick="() => ToggleUser(user, false)">禁用</button>
+                        }
+                        else
+                        {
+                            <button class="btn btn-sm btn-success" @onclick="() => ToggleUser(user, true)">启用</button>
+                        }
+                        <button class="btn btn-sm btn-outline-primary ms-1" @onclick="() => EditPassword(user)">重置密码</button>
+                    </td>
+                </tr>
+            }
+        </tbody>
+    </table>
+</div>
+
+<!-- 重置密码弹窗 -->
+@if (showPasswordReset)
+{
+    <div class="modal show d-block" tabindex="-1" style="background-color: rgba(0,0,0,0.5);">
+        <div class="modal-dialog">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h5 class="modal-title">重置密码 - @resetUser?.UserName</h5>
+                    <button type="button" class="btn-close" @onclick="() => showPasswordReset = false"></button>
+                </div>
+                <div class="modal-body">
+                    <div class="mb-3">
+                        <label class="form-label">新密码</label>
+                        <InputText type="password" @bind-Value="newPassword" class="form-control" />
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button class="btn btn-secondary" @onclick="() => showPasswordReset = false">取消</button>
+                    <button class="btn btn-primary" @onclick="ResetPassword">确认重置</button>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private List<ApplicationUser> users = new();
+    private Dictionary<string, List<string>> userRoles = new();
+    private string? statusMessage;
+    private bool showAddForm = false;
+    private bool showPasswordReset = false;
+    private ApplicationUser? resetUser;
+    private string newPassword = "";
+
+    private NewUserModel newUser = new();
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadUsers();
+    }
+
+    private async Task LoadUsers()
+    {
+        users = await Db.Users.OrderByDescending(u => u.CreatedAt).ToListAsync();
+        userRoles.Clear();
+        foreach (var user in users)
+        {
+            var roles = await UserManager.GetRolesAsync(user);
+            userRoles[user.Id] = roles.ToList();
+        }
+    }
+
+    private async Task AddUser()
+    {
+        var user = new ApplicationUser
+        {
+            UserName = newUser.UserName,
+            DisplayName = newUser.DisplayName,
+            Email = $"{newUser.UserName}@local.app", // 自动生成邮箱
+            IsActive = true,
+            CreatedAt = DateTime.Now
+        };
+
+        var result = await UserManager.CreateAsync(user, newUser.Password);
+        if (result.Succeeded)
+        {
+            await UserManager.AddToRoleAsync(user, newUser.Role);
+            statusMessage = $"用户 {newUser.UserName} 创建成功！";
+            newUser = new();
+            showAddForm = false;
+            await LoadUsers();
+        }
+        else
+        {
+            statusMessage = "创建失败：" + string.Join("，", result.Errors.Select(e => e.Description));
+        }
+    }
+
+    private async Task ToggleUser(ApplicationUser user, bool active)
+    {
+        user.IsActive = active;
+        await UserManager.UpdateAsync(user);
+        statusMessage = $"用户 {user.UserName} 已{(active ? "启用" : "禁用")}";
+        await LoadUsers();
+    }
+
+    private void EditPassword(ApplicationUser user)
+    {
+        resetUser = user;
+        newPassword = "";
+        showPasswordReset = true;
+    }
+
+    private async Task ResetPassword()
+    {
+        if (resetUser == null || string.IsNullOrWhiteSpace(newPassword)) return;
+
+        var token = await UserManager.GeneratePasswordResetTokenAsync(resetUser);
+        var result = await UserManager.ResetPasswordAsync(resetUser, token, newPassword);
+        if (result.Succeeded)
+        {
+            statusMessage = $"用户 {resetUser.UserName} 密码已重置";
+            showPasswordReset = false;
+        }
+        else
+        {
+            statusMessage = "重置失败：" + string.Join("，", result.Errors.Select(e => e.Description));
+        }
+    }
+
+    private class NewUserModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "用户名必填")]
+        public string UserName { get; set; } = "";
+        public string DisplayName { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "密码必填")]
+        [System.ComponentModel.DataAnnotations.MinLength(6, ErrorMessage = "密码至少6位")]
+        public string Password { get; set; } = "";
+        public string Role { get; set; } = "User";
+    }
+}

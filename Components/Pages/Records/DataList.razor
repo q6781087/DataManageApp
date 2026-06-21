@@ -1,0 +1,284 @@
+@page "/records/list"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ApplicationDbContext Db
+
+<PageTitle>数据查询</PageTitle>
+
+<h2 class="mb-4">数据查询</h2>
+
+<!-- 搜索条件 -->
+<div class="card mb-4">
+    <div class="card-body">
+        <div class="row g-3 align-items-end">
+            <div class="col-md-3 col-12">
+                <label class="form-label">关键词</label>
+                <input type="text" class="form-control" @bind="searchKeyword" placeholder="搜索标题、材质、工艺..." />
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label">一级分类</label>
+                <select class="form-select" @bind="filterParentId" @bind:after="OnFilterParentChanged">
+                    <option value="0">全部</option>
+                    @foreach (var p in parentCategories)
+                    {
+                        <option value="@p.Id">@p.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label">二级分类</label>
+                <select class="form-select" @bind="searchCategoryId">
+                    <option value="0">全部</option>
+                    @foreach (var cat in filterChildCategories)
+                    {
+                        <option value="@cat.Id">@cat.Name</option>
+                    }
+                </select>
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label">开始日期</label>
+                <InputDate @bind-Value="searchStartDate" class="form-control" />
+            </div>
+            <div class="col-md-2 col-6">
+                <label class="form-label">结束日期</label>
+                <InputDate @bind-Value="searchEndDate" class="form-control" />
+            </div>
+            <div class="col-md-1 col-12">
+                <button class="btn btn-primary w-100" @onclick="Search">搜索</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- 结果统计 -->
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <span class="text-muted">共 @totalCount 条记录</span>
+    <NavLink href="/records/entry" class="btn btn-success btn-sm">+ 新建记录</NavLink>
+</div>
+
+<!-- 结果列表（桌面端表格） -->
+<div class="d-none d-md-block">
+    <div class="table-responsive">
+        <table class="table table-striped table-hover align-middle">
+            <thead class="table-light">
+                <tr>
+                    <th style="width: 45px;">#</th>
+                    <th style="width: 80px;">分类</th>
+                    <th style="width: 80px;">印刷方式</th>
+                    <th style="width: 70px;">袋宽</th>
+                    <th style="width: 70px;">袋高</th>
+                    <th style="width: 60px;">底部</th>
+                    <th style="width: 70px;">款式</th>
+                    <th style="width: 80px;">材质</th>
+                    <th style="width: 70px;">数量</th>
+                    <th style="width: 80px;">工艺</th>
+                    <th style="width: 60px;">气阀</th>
+                    <th style="width: 95px;">创建时间</th>
+                    <th style="width: 60px;">操作</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var r in records)
+                {
+                    <tr>
+                        <td>@r.Id</td>
+                        <td><span class="badge bg-light text-dark">@r.Category?.Name</span></td>
+                        <td>@r.PrintMethod</td>
+                        <td>@r.BagWidth</td>
+                        <td>@r.BagHeight</td>
+                        <td>@r.Bottom</td>
+                        <td>@r.Style</td>
+                        <td>@r.Material</td>
+                        <td>@(r.Quantity > 0 ? r.Quantity.ToString("N0") : "")</td>
+                        <td>@r.Process</td>
+                        <td>@r.AirValve</td>
+                        <td class="text-nowrap">@r.CreatedAt.ToString("MM-dd HH:mm")</td>
+                        <td>
+                            <a href="/records/entry/@r.Id" class="btn btn-sm btn-outline-primary">编辑</a>
+                        </td>
+                    </tr>
+                }
+                @if (!records.Any())
+                {
+                    <tr>
+                        <td colspan="13" class="text-center text-muted py-4">暂无数据</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    </div>
+</div>
+
+<!-- 结果列表（手机端卡片） -->
+<div class="d-md-none">
+    @foreach (var r in records)
+    {
+        <a href="/records/detail/@r.Id" class="text-decoration-none text-reset">
+            <div class="record-card mb-3">
+                <div class="record-card-inner">
+                    <!-- 第一行：分类 + 数量 -->
+                    <div class="d-flex justify-content-between align-items-center mb-2">
+                        <span class="record-card-category">
+                            <i class="bi bi-folder2 me-1"></i>@(r.Category?.Name ?? "未分类")
+                        </span>
+                        @if (r.Quantity > 0)
+                        {
+                            <span class="badge bg-primary" style="font-size: 0.78rem;">@r.Quantity.ToString("N0") 个</span>
+                        }
+                    </div>
+                    <!-- 第二行：规格摘要 -->
+                    <div class="record-card-specs mb-2">
+                        @if (!string.IsNullOrEmpty(r.Material))
+                        {
+                            <span class="spec-tag">@r.Material</span>
+                        }
+                        @if (!string.IsNullOrEmpty(r.BagWidth) || !string.IsNullOrEmpty(r.BagHeight))
+                        {
+                            <span class="spec-tag">@r.BagWidth x @r.BagHeight</span>
+                        }
+                        @if (!string.IsNullOrEmpty(r.Style))
+                        {
+                            <span class="spec-tag">@r.Style</span>
+                        }
+                    </div>
+                    <!-- 第四行：时间 -->
+                    <div class="d-flex justify-content-between align-items-center">
+                        <span class="record-card-time">
+                            <i class="bi bi-clock me-1"></i>@r.CreatedAt.ToString("MM-dd HH:mm")
+                        </span>
+                        @if (!string.IsNullOrEmpty(r.PrintMethod))
+                        {
+                            <span class="record-card-time">@r.PrintMethod</span>
+                        }
+                    </div>
+                </div>
+            </div>
+        </a>
+    }
+    @if (!records.Any())
+    {
+        <div class="text-center text-muted py-5">
+            <i class="bi bi-inbox" style="font-size: 2.5rem; display: block; margin-bottom: 0.5rem;"></i>
+            暂无数据
+        </div>
+    }
+</div>
+
+<!-- 分页 -->
+@if (totalPages > 1)
+{
+    <nav class="mt-3">
+        <ul class="pagination justify-content-center">
+            <li class="page-item @(currentPage == 1 ? "disabled" : "")">
+                <button class="page-link" @onclick="() => GoToPage(currentPage - 1)">上一页</button>
+            </li>
+            @for (int i = 1; i <= totalPages; i++)
+            {
+                var pageNum = i;
+                <li class="page-item @(currentPage == pageNum ? "active" : "")">
+                    <button class="page-link" @onclick="() => GoToPage(pageNum)">@pageNum</button>
+                </li>
+            }
+            <li class="page-item @(currentPage == totalPages ? "disabled" : "")">
+                <button class="page-link" @onclick="() => GoToPage(currentPage + 1)">下一页</button>
+            </li>
+        </ul>
+    </nav>
+}
+
+@code {
+    private List<Category> allCategories = new();
+    private List<Category> parentCategories = new();
+    private List<Category> filterChildCategories = new();
+    private List<WorkRecord> records = new();
+    private int totalCount;
+    private int currentPage = 1;
+    private int pageSize = 15;
+    private int totalPages = 1;
+
+    // 搜索条件
+    private string searchKeyword = "";
+    private int filterParentId = 0;
+    private int searchCategoryId = 0;
+    private DateTime? searchStartDate;
+    private DateTime? searchEndDate;
+
+    protected override async Task OnInitializedAsync()
+    {
+        allCategories = await Db.Categories
+            .Where(c => c.IsEnabled)
+            .OrderBy(c => c.SortOrder)
+            .ToListAsync();
+        parentCategories = allCategories.Where(c => c.ParentId == null).ToList();
+        await Search();
+    }
+
+    private void OnFilterParentChanged()
+    {
+        searchCategoryId = 0;
+        if (filterParentId > 0)
+        {
+            filterChildCategories = allCategories.Where(c => c.ParentId == filterParentId).ToList();
+        }
+        else
+        {
+            filterChildCategories = new();
+        }
+    }
+
+    private async Task Search()
+    {
+        var query = Db.WorkRecords
+            .Include(r => r.Category)
+            .AsQueryable();
+
+        if (!string.IsNullOrWhiteSpace(searchKeyword))
+        {
+            query = query.Where(r => r.Content.Contains(searchKeyword)
+                || r.Material.Contains(searchKeyword)
+                || r.Process.Contains(searchKeyword)
+                || r.Style.Contains(searchKeyword)
+                || r.PrintMethod.Contains(searchKeyword));
+        }
+        if (filterParentId > 0 && searchCategoryId == 0)
+        {
+            var childIds = allCategories.Where(c => c.ParentId == filterParentId).Select(c => c.Id).ToList();
+            childIds.Add(filterParentId);
+            query = query.Where(r => childIds.Contains(r.CategoryId));
+        }
+        else if (searchCategoryId > 0)
+        {
+            query = query.Where(r => r.CategoryId == searchCategoryId);
+        }
+        if (searchStartDate.HasValue)
+        {
+            query = query.Where(r => r.CreatedAt >= searchStartDate.Value);
+        }
+        if (searchEndDate.HasValue)
+        {
+            query = query.Where(r => r.CreatedAt <= searchEndDate.Value.AddDays(1));
+        }
+
+        totalCount = await query.CountAsync();
+        totalPages = (int)Math.Ceiling(totalCount / (double)pageSize);
+        if (totalPages < 1) totalPages = 1;
+        if (currentPage > totalPages) currentPage = totalPages;
+
+        records = await query
+            .OrderByDescending(r => r.CreatedAt)
+            .Skip((currentPage - 1) * pageSize)
+            .Take(pageSize)
+            .ToListAsync();
+    }
+
+    private async Task GoToPage(int page)
+    {
+        if (page < 1 || page > totalPages) return;
+        currentPage = page;
+        await Search();
+    }
+}

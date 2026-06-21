@@ -1,0 +1,78 @@
+@implements IDisposable
+
+@inject NavigationManager NavigationManager
+
+<div class="top-row ps-3 navbar navbar-dark">
+    <div class="container-fluid">
+        <a class="navbar-brand d-flex align-items-center" href="">
+            <img src="images/logo.png" alt="利溢包装" class="nav-logo" />
+        </a>
+    </div>
+</div>
+
+<input type="checkbox" title="Navigation menu" class="navbar-toggler" />
+
+<div class="nav-scrollable" onclick="document.querySelector('.navbar-toggler').click()">
+    <nav class="flex-column">
+        <AuthorizeView>
+            <Authorized>
+                <AuthorizeView Roles="Admin">
+                    <Authorized Context="adminContext">
+                        <div class="nav-item px-3 mt-1">
+                            <span class="nav-link" style="font-size: 1rem; font-weight: 700; color: #fff;">管理后台</span>
+                        </div>
+                        <div class="nav-item px-3">
+                            <NavLink class="nav-link" href="admin/users">
+                                <span class="bi bi-people-fill-nav-menu" aria-hidden="true"></span> 用户管理
+                            </NavLink>
+                        </div>
+                        <div class="nav-item px-3">
+                            <NavLink class="nav-link" href="admin/categories">
+                                <span class="bi bi-tags-fill-nav-menu" aria-hidden="true"></span> 分类管理
+                            </NavLink>
+                        </div>
+                    </Authorized>
+                </AuthorizeView>
+
+                <AuthorizeView Roles="User" Context="userContext">
+                    <Authorized>
+                        @if (!userContext.User.IsInRole("Admin"))
+                        {
+                            <div class="nav-item px-3">
+                                <NavLink class="nav-link" href="records/list" Match="NavLinkMatch.All">
+                                    <span class="bi bi-list-nested-nav-menu" aria-hidden="true"></span> 数据查询
+                                </NavLink>
+                            </div>
+                            <div class="nav-item px-3">
+                                <NavLink class="nav-link" href="records/entry">
+                                    <span class="bi bi-plus-square-fill-nav-menu" aria-hidden="true"></span> 新建记录
+                                </NavLink>
+                            </div>
+                        }
+                    </Authorized>
+                </AuthorizeView>
+            </Authorized>
+        </AuthorizeView>
+    </nav>
+</div>
+
+@code {
+    private string? currentUrl;
+
+    protected override void OnInitialized()
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(NavigationManager.Uri);
+        NavigationManager.LocationChanged += OnLocationChanged;
+    }
+
+    private void OnLocationChanged(object? sender, LocationChangedEventArgs e)
+    {
+        currentUrl = NavigationManager.ToBaseRelativePath(e.Location);
+        StateHasChanged();
+    }
+
+    public void Dispose()
+    {
+        NavigationManager.LocationChanged -= OnLocationChanged;
+    }
+}

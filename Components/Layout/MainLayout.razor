@@ -1,0 +1,63 @@
+@inherits LayoutComponentBase
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+
+<div class="page">
+    <div class="sidebar">
+        <NavMenu />
+    </div>
+
+    <main>
+        <div class="top-row px-4">
+            <AuthorizeView>
+                <Authorized>
+                    <div class="d-flex align-items-center gap-3">
+                        <span class="user-name">@context.User.Identity?.Name</span>
+                        <a href="/change-password" class="change-pwd-link">修改密码</a>
+                        <form action="Account/Logout" method="post" class="mb-0">
+                            <AntiforgeryToken />
+                            <input type="hidden" name="ReturnUrl" value="" />
+                            <button type="submit" class="btn btn-sm btn-outline-secondary logout-btn">注销</button>
+                        </form>
+                    </div>
+                </Authorized>
+            </AuthorizeView>
+        </div>
+
+        <article class="content px-4">
+            @Body
+        </article>
+    </main>
+</div>
+
+<div id="blazor-error-ui">
+    An unhandled error has occurred.
+    <a href="" class="reload">Reload</a>
+    <a class="dismiss">✕</a>
+</div>
+
+<style>
+    .user-name {
+        font-size: 0.9rem;
+        color: #495057;
+        font-weight: 500;
+    }
+    .change-pwd-link {
+        font-size: 0.82rem;
+        color: #0d6efd;
+        text-decoration: none;
+        padding: 0.2rem 0.6rem;
+        border: 1px solid #0d6efd;
+        border-radius: 4px;
+        transition: all 0.15s ease;
+    }
+    .change-pwd-link:hover {
+        color: #fff;
+        background-color: #0d6efd;
+        text-decoration: none;
+    }
+    .logout-btn {
+        font-size: 0.8rem;
+        padding: 0.25rem 0.75rem;
+    }
+</style>

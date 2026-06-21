@@ -1,0 +1,201 @@
+@page "/"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [Authorize]
+@rendermode InteractiveServer
+
+@inject ApplicationDbContext Db
+@inject AuthenticationStateProvider AuthState
+@inject UserManager<ApplicationUser> UserManager
+@inject NavigationManager Navigation
+
+<PageTitle>数据管理系统</PageTitle>
+
+<div class="text-center mb-5 mt-3">
+    <h1>数据管理系统</h1>
+    <p class="text-muted">工单录入 · 分类管理 · 数据查询</p>
+</div>
+
+@if (isAdmin)
+{
+    <!-- 管理员仪表盘 -->
+    <div class="row g-4">
+        <div class="col-md-3 col-6">
+            <div class="card text-center border-primary">
+                <div class="card-body">
+                    <h3 class="text-primary">@stats.TotalRecords</h3>
+                    <p class="mb-0 text-muted">总记录数</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card text-center border-info">
+                <div class="card-body">
+                    <h3 class="text-info">@stats.TodayRecords</h3>
+                    <p class="mb-0 text-muted">今日新增</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card text-center border-success">
+                <div class="card-body">
+                    <h3 class="text-success">@stats.TotalUsers</h3>
+                    <p class="mb-0 text-muted">用户总数</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-3 col-6">
+            <div class="card text-center border-warning">
+                <div class="card-body">
+                    <h3 class="text-warning">@stats.TotalCategories</h3>
+                    <p class="mb-0 text-muted">分类数</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between">
+                    <h5 class="mb-0">最新记录</h5>
+                    <a href="/records/list" class="text-decoration-none small">查看全部</a>
+                </div>
+                <div class="list-group list-group-flush">
+                    @foreach (var r in recentRecords)
+                    {
+                        <a href="/records/detail/@r.Id" class="list-group-item list-group-item-action">
+                            <div class="d-flex justify-content-between">
+                                <span><span class="badge bg-light text-dark me-2">@r.Category?.Name</span>@r.Material @r.Style</span>
+                                <small class="text-muted">@r.CreatedAt.ToString("MM-dd HH:mm")</small>
+                            </div>
+                        </a>
+                    }
+                    @if (!recentRecords.Any())
+                    {
+                        <div class="list-group-item text-center text-muted py-3">暂无记录</div>
+                    }
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mt-3 mt-md-0">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">快捷操作</h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="/records/entry" class="btn btn-primary">+ 新建记录</a>
+                        <a href="/records/list" class="btn btn-outline-primary">查询数据</a>
+                        <a href="/admin/users" class="btn btn-outline-secondary">用户管理</a>
+                        <a href="/admin/categories" class="btn btn-outline-secondary">分类管理</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+}
+else
+{
+    <!-- 普通用户首页 -->
+    <div class="row g-4">
+        <div class="col-md-4 col-6">
+            <div class="card text-center border-primary">
+                <div class="card-body">
+                    <h3 class="text-primary">@stats.TotalRecords</h3>
+                    <p class="mb-0 text-muted">总记录数</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 col-6">
+            <div class="card text-center border-info">
+                <div class="card-body">
+                    <h3 class="text-info">@stats.TodayRecords</h3>
+                    <p class="mb-0 text-muted">今日新增</p>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4 col-12">
+            <div class="card text-center border-warning">
+                <div class="card-body">
+                    <h3 class="text-warning">@stats.TotalCategories</h3>
+                    <p class="mb-0 text-muted">分类数</p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="row mt-4">
+        <div class="col-md-6">
+            <div class="card">
+                <div class="card-header">
+                    <h5 class="mb-0">快捷操作</h5>
+                </div>
+                <div class="card-body">
+                    <div class="d-grid gap-2">
+                        <a href="/records/entry" class="btn btn-primary">+ 新建记录</a>
+                        <a href="/records/list" class="btn btn-outline-primary">查询数据</a>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-6 mt-3 mt-md-0">
+            <div class="card">
+                <div class="card-header d-flex justify-content-between">
+                    <h5 class="mb-0">最新记录</h5>
+                    <a href="/records/list" class="text-decoration-none small">查看全部</a>
+                </div>
+                <div class="list-group list-group-flush">
+                    @foreach (var r in recentRecords)
+                    {
+                        <a href="/records/detail/@r.Id" class="list-group-item list-group-item-action">
+                            <div class="d-flex justify-content-between">
+                                <span><span class="badge bg-light text-dark me-2">@r.Category?.Name</span>@r.Material @r.Style</span>
+                                <small class="text-muted">@r.CreatedAt.ToString("MM-dd HH:mm")</small>
+                            </div>
+                        </a>
+                    }
+                    @if (!recentRecords.Any())
+                    {
+                        <div class="list-group-item text-center text-muted py-3">暂无记录</div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+}
+
+@code {
+    private DashboardStats stats = new();
+    private List<WorkRecord> recentRecords = new();
+    private bool isAdmin;
+
+    protected override async Task OnInitializedAsync()
+    {
+        var authState = await AuthState.GetAuthenticationStateAsync();
+        isAdmin = authState.User.IsInRole("Admin");
+
+        var today = DateTime.Today;
+        stats.TotalRecords = await Db.WorkRecords.CountAsync();
+        stats.TodayRecords = await Db.WorkRecords.CountAsync(r => r.CreatedAt >= today);
+        stats.TotalUsers = await UserManager.Users.CountAsync();
+        stats.TotalCategories = await Db.Categories.CountAsync(c => c.IsEnabled);
+
+        recentRecords = await Db.WorkRecords
+            .Include(r => r.Category)
+            .OrderByDescending(r => r.CreatedAt)
+            .Take(5)
+            .ToListAsync();
+    }
+
+    private class DashboardStats
+    {
+        public int TotalRecords { get; set; }
+        public int TodayRecords { get; set; }
+        public int TotalUsers { get; set; }
+        public int TotalCategories { get; set; }
+    }
+}

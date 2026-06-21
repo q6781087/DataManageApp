@@ -1,0 +1,282 @@
+@page "/admin/categories"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [Authorize(Roles = "Admin")]
+@rendermode InteractiveServer
+@inject ApplicationDbContext Db
+
+<PageTitle>分类管理</PageTitle>
+
+<h2 class="mb-4">分类管理</h2>
+
+@if (!string.IsNullOrEmpty(statusMessage))
+{
+    var cssClass = statusMessage.Contains("失败") || statusMessage.Contains("无法") ? "danger" : "success";
+    <div class="alert alert-@cssClass alert-dismissible fade show" role="alert">
+        @statusMessage
+        <button type="button" class="btn-close" @onclick="() => statusMessage = null"></button>
+    </div>
+}
+
+<div class="row">
+    <!-- 添加/编辑分类 -->
+    <div class="col-md-4 mb-4">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">@(editingCategory == null ? "添加分类" : "编辑分类")</h5>
+            </div>
+            <div class="card-body">
+                <EditForm Model="formModel" OnValidSubmit="SaveCategory" FormName="categoryForm">
+                    <DataAnnotationsValidator />
+                    <div class="mb-3">
+                        <label class="form-label">上级分类</label>
+                        <InputSelect @bind-Value="formModel.ParentId" class="form-select">
+                            <option value="0">无（一级分类）</option>
+                            @foreach (var p in parentCategories)
+                            {
+                                <option value="@p.Id">@p.Name</option>
+                            }
+                        </InputSelect>
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">分类名称</label>
+                        <InputText @bind-Value="formModel.Name" class="form-control" placeholder="请输入分类名称" />
+                        <ValidationMessage For="() => formModel.Name" />
+                    </div>
+                    <div class="mb-3">
+                        <label class="form-label">排序号（越小越靠前）</label>
+                        <InputNumber @bind-Value="formModel.SortOrder" class="form-control" />
+                    </div>
+                    <div class="mb-3 form-check">
+                        <InputCheckbox @bind-Value="formModel.IsEnabled" class="form-check-input" id="isEnabled" />
+                        <label class="form-check-label" for="isEnabled">启用</label>
+                    </div>
+                    <button type="submit" class="btn btn-primary">
+                        @(editingCategory == null ? "添加" : "保存修改")
+                    </button>
+                    @if (editingCategory != null)
+                    {
+                        <button type="button" class="btn btn-secondary ms-2" @onclick="CancelEdit">取消</button>
+                    }
+                </EditForm>
+            </div>
+        </div>
+    </div>
+
+    <!-- 分类列表 -->
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">现有分类</h5>
+            </div>
+            <div class="card-body p-0">
+                <table class="table table-striped mb-0">
+                    <thead>
+                        <tr>
+                            <th>名称</th>
+                            <th>上级分类</th>
+                            <th>排序</th>
+                            <th>状态</th>
+                            <th>记录数</th>
+                            <th>操作</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var parent in topLevelCategories)
+                        {
+                            <tr class="table-light">
+                                <td>@parent.Name</td>
+                                <td></td>
+                                <td>@parent.SortOrder</td>
+                                <td>
+                                    @if (parent.IsEnabled)
+                                    {
+                                        <span class="badge bg-success">启用</span>
+                                    }
+                                    else
+                                    {
+                                        <span class="badge bg-secondary">禁用</span>
+                                    }
+                                </td>
+                                <td>@parent.Records.Count</td>
+                                <td>
+                                    <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(parent)">编辑</button>
+                                    @if (parent.IsEnabled)
+                                    {
+                                        <button class="btn btn-sm btn-outline-warning ms-1" @onclick="() => ToggleCategory(parent, false)">禁用</button>
+                                    }
+                                    else
+                                    {
+                                        <button class="btn btn-sm btn-outline-success ms-1" @onclick="() => ToggleCategory(parent, true)">启用</button>
+                                    }
+                                </td>
+                            </tr>
+                            @foreach (var child in parent.Children.OrderBy(c => c.SortOrder))
+                            {
+                                <tr>
+                                    <td>@child.Name</td>
+                                    <td>@parent.Name</td>
+                                    <td>@child.SortOrder</td>
+                                    <td>
+                                        @if (child.IsEnabled)
+                                        {
+                                            <span class="badge bg-success">启用</span>
+                                        }
+                                        else
+                                        {
+                                            <span class="badge bg-secondary">禁用</span>
+                                        }
+                                    </td>
+                                    <td>@child.Records.Count</td>
+                                    <td>
+                                        <button class="btn btn-sm btn-outline-primary" @onclick="() => StartEdit(child)">编辑</button>
+                                        @if (child.IsEnabled)
+                                        {
+                                            <button class="btn btn-sm btn-outline-warning ms-1" @onclick="() => ToggleCategory(child, false)">禁用</button>
+                                        }
+                                        else
+                                        {
+                                            <button class="btn btn-sm btn-outline-success ms-1" @onclick="() => ToggleCategory(child, true)">启用</button>
+                                        }
+                                    </td>
+                                </tr>
+                            }
+                        }
+                        @if (!topLevelCategories.Any())
+                        {
+                            <tr>
+                                <td colspan="6" class="text-center text-muted py-4">暂无分类，请在左侧添加</td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private List<Category> topLevelCategories = new();
+    private List<Category> parentCategories = new();
+    private CategoryFormModel formModel = new();
+    private Category? editingCategory;
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await LoadCategories();
+    }
+
+    private async Task LoadCategories()
+    {
+        var allCategories = await Db.Categories
+            .Include(c => c.Children)
+            .Include(c => c.Records)
+            .OrderBy(c => c.SortOrder)
+            .ToListAsync();
+
+        topLevelCategories = allCategories.Where(c => c.ParentId == null).ToList();
+        parentCategories = topLevelCategories.Where(c => c.IsEnabled).ToList();
+    }
+
+    private async Task SaveCategory()
+    {
+        int? parentId = formModel.ParentId > 0 ? formModel.ParentId : null;
+
+        // 限制只能二级
+        if (parentId.HasValue)
+        {
+            var parent = await Db.Categories.FindAsync(parentId.Value);
+            if (parent != null && parent.ParentId.HasValue)
+            {
+                statusMessage = "最多支持二级分类";
+                return;
+            }
+        }
+
+        if (editingCategory == null)
+        {
+            var category = new Category
+            {
+                Name = formModel.Name,
+                ParentId = parentId,
+                SortOrder = formModel.SortOrder,
+                IsEnabled = formModel.IsEnabled,
+                CreatedAt = DateTime.Now
+            };
+            Db.Categories.Add(category);
+            statusMessage = $"分类「{category.Name}」添加成功";
+        }
+        else
+        {
+            editingCategory.Name = formModel.Name;
+            editingCategory.ParentId = parentId;
+            editingCategory.SortOrder = formModel.SortOrder;
+            editingCategory.IsEnabled = formModel.IsEnabled;
+            statusMessage = $"分类「{editingCategory.Name}」已更新";
+        }
+
+        await Db.SaveChangesAsync();
+        formModel = new();
+        editingCategory = null;
+        await LoadCategories();
+    }
+
+    private void StartEdit(Category cat)
+    {
+        editingCategory = cat;
+        formModel = new CategoryFormModel
+        {
+            Name = cat.Name,
+            ParentId = cat.ParentId ?? 0,
+            SortOrder = cat.SortOrder,
+            IsEnabled = cat.IsEnabled
+        };
+    }
+
+    private void CancelEdit()
+    {
+        editingCategory = null;
+        formModel = new();
+    }
+
+    private async Task ToggleCategory(Category cat, bool enable)
+    {
+        cat.IsEnabled = enable;
+        // 禁用父分类时同时禁用子分类
+        if (!enable && !cat.ParentId.HasValue)
+        {
+            var childCount = cat.Children.Count;
+            foreach (var child in cat.Children)
+            {
+                child.IsEnabled = false;
+            }
+            if (childCount > 0)
+            {
+                statusMessage = $"分类「{cat.Name}」已禁用，其下 {childCount} 个子分类也一并禁用";
+            }
+            else
+            {
+                statusMessage = $"分类「{cat.Name}」已禁用";
+            }
+        }
+        else
+        {
+            statusMessage = $"分类「{cat.Name}」已{(enable ? "启用" : "禁用")}";
+        }
+        await Db.SaveChangesAsync();
+        await LoadCategories();
+    }
+
+    private class CategoryFormModel
+    {
+        [System.ComponentModel.DataAnnotations.Required(ErrorMessage = "分类名称必填")]
+        [System.ComponentModel.DataAnnotations.MaxLength(100, ErrorMessage = "名称不超过100字")]
+        public string Name { get; set; } = "";
+        public int ParentId { get; set; }
+        public int SortOrder { get; set; }
+        public bool IsEnabled { get; set; } = true;
+    }
+}

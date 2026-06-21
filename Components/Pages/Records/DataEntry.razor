@@ -1,0 +1,267 @@
+@page "/records/entry"
+@page "/records/entry/{EditId:int}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [Authorize]
+@rendermode InteractiveServer
+@inject ApplicationDbContext Db
+@inject UserManager<ApplicationUser> UserManager
+@inject AuthenticationStateProvider AuthState
+@inject NavigationManager Navigation
+
+<PageTitle>录入数据</PageTitle>
+
+<h2 class="mb-4">@(EditId > 0 ? "编辑记录" : "新建记录")</h2>
+
+@if (!string.IsNullOrEmpty(statusMessage))
+{
+    <div class="alert alert-success alert-dismissible fade show" role="alert">
+        @statusMessage
+        <button type="button" class="btn-close" @onclick="() => statusMessage = null"></button>
+    </div>
+}
+
+<div class="card">
+    <div class="card-body">
+        <EditForm Model="formModel" OnValidSubmit="SaveRecord" FormName="recordForm">
+            <DataAnnotationsValidator />
+            <div class="row g-3">
+                <div class="col-md-6">
+                    <label class="form-label">一级分类</label>
+                    <select class="form-select" @bind="selectedParentId" @bind:after="OnParentChanged">
+                        <option value="0">-- 请选择 --</option>
+                        @foreach (var p in parentCategories)
+                        {
+                            <option value="@p.Id">@p.Name</option>
+                        }
+                    </select>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">二级分类 <span class="text-danger">*</span></label>
+                    <InputSelect @bind-Value="formModel.CategoryId" class="form-select">
+                        <option value="0">-- 请选择 --</option>
+                        @foreach (var cat in childCategories)
+                        {
+                            <option value="@cat.Id">@cat.Name</option>
+                        }
+                    </InputSelect>
+                    <ValidationMessage For="() => formModel.CategoryId" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">印刷方式</label>
+                    <InputText @bind-Value="formModel.PrintMethod" class="form-control" placeholder="如：柔印、凹印" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">数量</label>
+                    <InputNumber @bind-Value="formModel.Quantity" class="form-control" placeholder="数量" />
+                </div>
+
+                <!-- 尺寸与规格 -->
+                <div class="col-12 mt-4">
+                    <h6 class="text-muted border-bottom pb-2">尺寸与规格</h6>
+                </div>
+                <div class="col-md-3 col-6">
+                    <label class="form-label">袋宽</label>
+                    <div class="input-group">
+                        <InputText @bind-Value="formModel.BagWidth" class="form-control" placeholder="宽度" />
+                        <span class="input-group-text">mm</span>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <label class="form-label">袋高</label>
+                    <div class="input-group">
+                        <InputText @bind-Value="formModel.BagHeight" class="form-control" placeholder="高度" />
+                        <span class="input-group-text">mm</span>
+                    </div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <label class="form-label">底部</label>
+                    <InputText @bind-Value="formModel.Bottom" class="form-control" placeholder="如：方底、尖底" />
+                </div>
+                <div class="col-md-3 col-6">
+                    <label class="form-label">款式</label>
+                    <InputText @bind-Value="formModel.Style" class="form-control" placeholder="款式" />
+                </div>
+
+                <!-- 材质与工艺 -->
+                <div class="col-12 mt-4">
+                    <h6 class="text-muted border-bottom pb-2">材质与工艺</h6>
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">材质</label>
+                    <InputText @bind-Value="formModel.Material" class="form-control" placeholder="如：牛皮纸、PE" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">工艺</label>
+                    <InputText @bind-Value="formModel.Process" class="form-control" placeholder="工艺说明" />
+                </div>
+                <div class="col-md-4">
+                    <label class="form-label">气阀</label>
+                    <InputText @bind-Value="formModel.AirValve" class="form-control" placeholder="气阀" />
+                </div>
+
+                <!-- 备注 -->
+                <div class="col-12 mt-4">
+                    <label class="form-label">备注</label>
+                    <InputTextArea @bind-Value="formModel.Content" class="form-control" rows="4" placeholder="补充说明..." />
+                </div>
+
+                <div class="col-12 mt-4">
+                    <button type="submit" class="btn btn-primary px-4">
+                        @(EditId > 0 ? "保存修改" : "提交记录")
+                    </button>
+                    <NavLink href="/records/list" class="btn btn-secondary ms-2">返回列表</NavLink>
+                </div>
+            </div>
+        </EditForm>
+    </div>
+</div>
+
+@code {
+    [Parameter] public int EditId { get; set; }
+
+    private List<Category> parentCategories = new();
+    private List<Category> allCategories = new();
+    private List<Category> childCategories = new();
+    private int selectedParentId = 0;
+    private RecordFormModel formModel = new();
+    private string? statusMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        allCategories = await Db.Categories
+            .Where(c => c.IsEnabled)
+            .OrderBy(c => c.SortOrder)
+            .ToListAsync();
+
+        parentCategories = allCategories.Where(c => c.ParentId == null).ToList();
+
+        if (EditId > 0)
+        {
+            var record = await Db.WorkRecords.Include(r => r.Category).FirstOrDefaultAsync(r => r.Id == EditId);
+            if (record != null)
+            {
+                formModel = new RecordFormModel
+                {
+                    Content = record.Content,
+                    CategoryId = record.CategoryId,
+                    PrintMethod = record.PrintMethod,
+                    BagWidth = record.BagWidth,
+                    BagHeight = record.BagHeight,
+                    Bottom = record.Bottom,
+                    Style = record.Style,
+                    Material = record.Material,
+                    Quantity = record.Quantity,
+                    Process = record.Process,
+                    AirValve = record.AirValve
+                };
+                if (record.Category?.ParentId != null)
+                {
+                    selectedParentId = record.Category.ParentId.Value;
+                }
+                else
+                {
+                    selectedParentId = record.CategoryId;
+                }
+                UpdateChildCategories();
+            }
+        }
+    }
+
+    private void OnParentChanged()
+    {
+        formModel.CategoryId = 0;
+        UpdateChildCategories();
+    }
+
+    private void UpdateChildCategories()
+    {
+        if (selectedParentId > 0)
+        {
+            var children = allCategories.Where(c => c.ParentId == selectedParentId).ToList();
+            if (children.Any())
+            {
+                childCategories = children;
+            }
+            else
+            {
+                var parent = parentCategories.FirstOrDefault(c => c.Id == selectedParentId);
+                childCategories = parent != null ? new List<Category> { parent } : new();
+            }
+        }
+        else
+        {
+            childCategories = new();
+        }
+    }
+
+    private async Task SaveRecord()
+    {
+        var authState = await AuthState.GetAuthenticationStateAsync();
+        var userId = authState.User.FindFirst(System.Security.Claims.ClaimTypes.NameIdentifier)?.Value;
+
+        if (EditId > 0)
+        {
+            var record = await Db.WorkRecords.FindAsync(EditId);
+            if (record != null)
+            {
+                record.Content = formModel.Content;
+                record.CategoryId = formModel.CategoryId;
+                record.PrintMethod = formModel.PrintMethod;
+                record.BagWidth = formModel.BagWidth;
+                record.BagHeight = formModel.BagHeight;
+                record.Bottom = formModel.Bottom;
+                record.Style = formModel.Style;
+                record.Material = formModel.Material;
+                record.Quantity = formModel.Quantity;
+                record.Process = formModel.Process;
+                record.AirValve = formModel.AirValve;
+                record.UpdatedAt = DateTime.Now;
+                statusMessage = "记录已更新";
+            }
+        }
+        else
+        {
+            var record = new WorkRecord
+            {
+                Content = formModel.Content,
+                CategoryId = formModel.CategoryId,
+                PrintMethod = formModel.PrintMethod,
+                BagWidth = formModel.BagWidth,
+                BagHeight = formModel.BagHeight,
+                Bottom = formModel.Bottom,
+                Style = formModel.Style,
+                Material = formModel.Material,
+                Quantity = formModel.Quantity,
+                Process = formModel.Process,
+                AirValve = formModel.AirValve,
+                CreatedById = userId ?? "",
+                CreatedAt = DateTime.Now
+            };
+            Db.WorkRecords.Add(record);
+            statusMessage = "记录提交成功";
+        }
+
+        await Db.SaveChangesAsync();
+        Navigation.NavigateTo("/records/list");
+    }
+
+    private class RecordFormModel
+    {
+        public string Content { get; set; } = "";
+        [System.ComponentModel.DataAnnotations.Range(1, int.MaxValue, ErrorMessage = "请选择分类")]
+        public int CategoryId { get; set; }
+        public string PrintMethod { get; set; } = "";
+        public string BagWidth { get; set; } = "";
+        public string BagHeight { get; set; } = "";
+        public string Bottom { get; set; } = "";
+        public string Style { get; set; } = "";
+        public string Material { get; set; } = "";
+        public int Quantity { get; set; }
+        public string Process { get; set; } = "";
+        public string AirValve { get; set; } = "";
+    }
+}

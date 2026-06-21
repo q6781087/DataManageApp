@@ -1,0 +1,90 @@
+@page "/admin/seed"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.AspNetCore.Identity
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [AllowAnonymous]
+@rendermode InteractiveServer
+@inject UserManager<ApplicationUser> UserManager
+@inject RoleManager<IdentityRole> RoleManager
+
+<PageTitle>初始化管理员</PageTitle>
+
+<div class="row justify-content-center mt-5">
+    <div class="col-md-4">
+        <div class="card shadow">
+            <div class="card-body p-4">
+                <h4 class="card-title text-center mb-4">创建管理员账户</h4>
+
+                @if (adminExists)
+                {
+                    <div class="alert alert-info">
+                        管理员账户已存在，此页面不再可用。
+                    </div>
+                    <a href="/Account/Login" class="btn btn-primary w-100">去登录</a>
+                }
+                else if (created)
+                {
+                    <div class="alert alert-success">
+                        管理员账户创建成功！<br />
+                        用户名: <strong>admin</strong><br />
+                        密码: <strong>Admin@123</strong>
+                    </div>
+                    <p class="text-danger small">请登录后立即修改密码，并删除此页面！</p>
+                    <a href="/Account/Login" class="btn btn-primary w-100">去登录</a>
+                }
+                else
+                {
+                    <p class="text-muted small">这是首次部署后用来创建第一个管理员的页面，创建完成后请删除此路由。</p>
+                    <button class="btn btn-primary w-100" @onclick="CreateAdmin">创建默认管理员</button>
+                    @if (!string.IsNullOrEmpty(error))
+                    {
+                        <div class="alert alert-danger mt-3">@error</div>
+                    }
+                }
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    private bool adminExists;
+    private bool created;
+    private string? error;
+
+    protected override async Task OnInitializedAsync()
+    {
+        adminExists = await UserManager.Users.AnyAsync(u => u.UserName == "admin");
+    }
+
+    private async Task CreateAdmin()
+    {
+        // 确保角色存在
+        foreach (var role in new[] { "Admin", "User" })
+        {
+            if (!await RoleManager.RoleExistsAsync(role))
+                await RoleManager.CreateAsync(new IdentityRole(role));
+        }
+
+        var admin = new ApplicationUser
+        {
+            UserName = "admin",
+            DisplayName = "系统管理员",
+            Email = "admin@local.app",
+            IsActive = true,
+            CreatedAt = DateTime.Now
+        };
+
+        var result = await UserManager.CreateAsync(admin, "Admin@123");
+        if (result.Succeeded)
+        {
+            await UserManager.AddToRoleAsync(admin, "Admin");
+            created = true;
+        }
+        else
+        {
+            error = "创建失败：" + string.Join("，", result.Errors.Select(e => e.Description));
+        }
+    }
+}

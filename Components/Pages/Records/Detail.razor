@@ -1,0 +1,143 @@
+@page "/records/detail/{Id:int}"
+@using Microsoft.AspNetCore.Authorization
+@using Microsoft.EntityFrameworkCore
+@using DataManageApp.Data
+
+@attribute [Authorize]
+@inject ApplicationDbContext Db
+
+<PageTitle>记录详情</PageTitle>
+
+@if (record == null)
+{
+    <div class="text-center py-5 text-muted">记录不存在</div>
+}
+else
+{
+    <div class="d-flex justify-content-between align-items-center mb-4">
+        <h2 class="mb-0">记录详情 #@record.Id</h2>
+        <div>
+            <a href="/records/entry/@record.Id" class="btn btn-outline-primary btn-sm">编辑</a>
+            <a href="/records/list" class="btn btn-secondary btn-sm ms-1">返回列表</a>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">
+            <h5 class="mb-0">基本信息</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">分类</div>
+                    <div class="detail-value">@(record.Category?.Name ?? "-")</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">印刷方式</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.PrintMethod) ? "-" : record.PrintMethod)</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">数量</div>
+                    <div class="detail-value">@(record.Quantity > 0 ? record.Quantity.ToString("N0") : "-")</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">创建时间</div>
+                    <div class="detail-value">@record.CreatedAt.ToString("yyyy-MM-dd HH:mm")</div>
+                </div>
+                @if (record.UpdatedAt.HasValue)
+                {
+                    <div class="col-md-4 col-6">
+                        <div class="detail-label">最后更新</div>
+                        <div class="detail-value">@record.UpdatedAt.Value.ToString("yyyy-MM-dd HH:mm")</div>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">
+            <h5 class="mb-0">尺寸与规格</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-3 col-6">
+                    <div class="detail-label">袋宽</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.BagWidth) ? "-" : record.BagWidth + " mm")</div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="detail-label">袋高</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.BagHeight) ? "-" : record.BagHeight + " mm")</div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="detail-label">底部</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.Bottom) ? "-" : record.Bottom)</div>
+                </div>
+                <div class="col-md-3 col-6">
+                    <div class="detail-label">款式</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.Style) ? "-" : record.Style)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="card mb-3">
+        <div class="card-header">
+            <h5 class="mb-0">材质与工艺</h5>
+        </div>
+        <div class="card-body">
+            <div class="row g-3">
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">材质</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.Material) ? "-" : record.Material)</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">工艺</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.Process) ? "-" : record.Process)</div>
+                </div>
+                <div class="col-md-4 col-6">
+                    <div class="detail-label">气阀</div>
+                    <div class="detail-value">@(string.IsNullOrEmpty(record.AirValve) ? "-" : record.AirValve)</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrEmpty(record.Content))
+    {
+        <div class="card">
+            <div class="card-header">
+                <h5 class="mb-0">备注</h5>
+            </div>
+            <div class="card-body">
+                <div style="white-space: pre-wrap; line-height: 1.8;">@record.Content</div>
+            </div>
+        </div>
+    }
+}
+
+<style>
+    .detail-label {
+        font-size: 0.8rem;
+        color: #6c757d;
+        margin-bottom: 0.2rem;
+    }
+    .detail-value {
+        font-size: 0.95rem;
+        font-weight: 500;
+        color: #212529;
+    }
+</style>
+
+@code {
+    [Parameter] public int Id { get; set; }
+
+    private WorkRecord? record;
+
+    protected override async Task OnInitializedAsync()
+    {
+        record = await Db.WorkRecords
+            .Include(r => r.Category)
+            .FirstOrDefaultAsync(r => r.Id == Id);
+    }
+}
